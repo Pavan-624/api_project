@@ -1,227 +1,184 @@
-import 'dart:convert';
-// import 'dart:developer';
-// import 'dart:ffi';
-// import 'dart:io';
-
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 
+import 'dart:async';
+import 'dart:convert';
 
+class Data {
+  final int id;
+  final String name;
+  final String email;
+  bool isChecked;
+  final String companyName;
+  final String city;
 
-class Geo{
-  final lat;
-  final lng;
+  Data({
+    required this.id,
+    required this.name,
+    required this.email,
+    this.isChecked = false,
+    required this.companyName,
+    required this.city,
+  });
 
-  Geo({required this.lat, required this.lng});
-  
-
-  factory Geo.fromJson(Map<String, dynamic> jsonData){
-
-    return Geo(
-      lat : double.parse(['lat'].toString()),
-      lng : double.parse(['lng'].toString()),
+  factory Data.fromJson(Map<String, dynamic> jsonData) {
+    final company = jsonData['company'] as Map<String, dynamic>;
+    final address = jsonData['address'] as Map<String, dynamic>;
+    return Data(
+      id: jsonData['id'],
+      name: jsonData['name'],
+      email: jsonData['email'],
+      companyName: company['name'],
+      city: address['city'],
     );
   }
-}
-
-class Company{
-  final name;
-
-  Company({required this.name});
-
-
-  factory Company.fromJson(Map<String, dynamic> jsonData){
-
-    return Company(name: jsonData['name'] as String);
-
-  }
-}
-
-class Address{
-  final street;
-  final city;
-  final Geo geo;
-
-  Address({required this.street, required this.city, required this.geo});
-
-factory Address.fromJson(Map<String, dynamic> jsonData){
-
-  return Address(city: jsonData['city'] as String, 
-  street: jsonData['street'] as String, 
-  geo: Geo.fromJson(jsonData['geo'] as Map<String, dynamic>)
-  
-  
-  );
-}
-
-}
-
-class User{
-  final id;
-  final name;
-  final email;
-  final username;
-  final Address address;
-  final Company company;
-  User({required this.id, required this.name,required this.email, required this.username, required this.address, required this.company});
-
-  factory User.fetchUser(Map<String, dynamic> json){
-
-
-    return 
-    User(
-      id: json['id'] as int,
-      name: json['name'] as String,
-      email: json['email'] as String,
-      username: json['username'] as String,
-      address: Address.fromJson(json['address'] as Map<String,dynamic>),
-      company: Company.fromJson(json['company'] as Map<String, dynamic>)
-      
-
-      
-    );
-
-  }
-
 }
 
 void main() {
-  runApp(const MyApp());
+  runApp(const CounterApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class CounterApp extends StatelessWidget {
+  const CounterApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
+    const seedColor = Colors.deepPurple;
+
     return MaterialApp(
-      title: 'Flutter Demo API',
-     
-      home: const MyHomePage(),
+      title: 'Counter',
+      // This follows the device's light/dark setting. Try .light or .dark.
+      themeMode: .system,
+      theme: ThemeData(colorScheme: .fromSeed(seedColor: seedColor)),
+      darkTheme: ThemeData(
+        colorScheme: .fromSeed(seedColor: seedColor, brightness: .dark),
+      ),
+      home: const CounterPage(title: 'Flutter Demo Home Page'),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key});
+class CounterPage extends StatefulWidget {
+  const CounterPage({super.key, required this.title});
 
- 
+  final String title;
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<CounterPage> createState() => _CounterPageState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
+class _CounterPageState extends State<CounterPage> {
+  late Future<List<Data>> usersFuture;
 
-late Future<List<User>> futureUser;
+  Future<List<Data>> usersData() async {
+    final url = Uri.parse("https://jsonplaceholder.typicode.com/users");
 
-
-
-@override
-void initState(){
-  super.initState();
-  futureUser = fetchUser();
-}
-
-Future<List<User>> fetchUser() async{
-
-      final url = Uri.parse("https://jsonplaceholder.typicode.com/users");
-
+    try {
       final response = await http.get(url);
-
-      if(response.statusCode == 200){
-
-        final List<dynamic> jsonList  = jsonDecode(response.body) as List<dynamic>;
-      return jsonList.map((item) => User.fetchUser(item as Map<String,dynamic> )).toList();
-
-
-      } 
-      else{
-        throw Exception("Failed to load data.");
+      if (response.statusCode == 200) {
+        final List<dynamic> usersData = jsonDecode(response.body);
+        return usersData
+            .map((item) => Data.fromJson(item as Map<String, dynamic>))
+            .toList();
+      } else {
+        throw Exception(response.statusCode);
       }
-}
+    } catch (e) {
+      throw Exception("Exception caught: $e");
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    usersFuture = usersData();
+  }
 
   @override
   Widget build(BuildContext context) {
-   
     return Scaffold(
-   body:  FutureBuilder(future: futureUser, builder: (context,snapshot){
-    if(snapshot.connectionState == ConnectionState.waiting){
-      return const Center(child: CircularProgressIndicator());
-    }
-    else if(snapshot.hasError){
-      return  Center(child: Text("Something went Wrong: ${snapshot.error}"));
-    }
+      appBar: AppBar(
+        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        title: Text(widget.title),
+      ),
+      body: Center(
+        child: FutureBuilder(
+          future: usersFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError) {
+              return Center(child: Text("${snapshot.error}"));
+            }
+            if (snapshot.hasData) {
+              final users = snapshot.data!;
 
-      final users = snapshot.data!;
-      return ListView.builder(
-        itemCount: users.length,
+              return ListView.builder(
+                itemCount: users.length,
+                itemBuilder: (context, index) {
+                  final user = users[index];
+                  return ListTile(
+                    leading: Checkbox.adaptive(
+                      value: user.isChecked,
+                      onChanged: (bool? newValue) {
+                        setState(() {
+                          user.isChecked = newValue ?? false;
+                        });
+                      },
+                    ),
 
-        
-        itemBuilder: ((context, index) {
-          final user = users[index];
-          return ListTile(
-            leading: CircleAvatar(child: Text("${user.id}"),),
-            title: Text(user.name),
-            subtitle: Text(user.email),
-            trailing: const Icon(Icons.arrow_forward_ios),
-            onTap: (){
-              // ScaffoldMessenger.of(context).showSnackBar(
-              //   SnackBar(content:  Text("Tapped on ${user.name}"))
-              // );
-              // log("Tapped on ${user.name}");
-
-
-              Navigator.push(context, MaterialPageRoute(builder: (context) => DetailsPage(user: users[index]),),);
-            },
-          );
-        
-      }) ,);
-   })
-     
+                    title: Text(user.name),
+                    subtitle: Text(user.email),
+                    trailing: IconButton(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => NewPage(data: user),
+                          ),
+                        );
+                      },
+                      icon: Icon(Icons.arrow_forward_ios),
+                    ),
+                  );
+                },
+              );
+            }
+            return Center(child: Text("No data found"));
+          },
+        ),
+      ),
     );
   }
 }
 
-
-
-
-class DetailsPage extends StatelessWidget{
-  final User user;
-
-  const DetailsPage({super.key, required this.user});
+class NewPage extends StatelessWidget {
+  final Data data;
+  const NewPage({super.key, required this.data});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: Center(
         child: Container(
-          padding: EdgeInsets.all(15),
-          width: 400,
-          height: 300,
+          padding: EdgeInsets.all(10),
+          width: 300,
+          height: 400,
           decoration: BoxDecoration(
-            border: Border.all(
-              width: 2,
-          )
+            border: Border.all(width: 2, color: Colors.blue),
           ),
-        child:
-        Column(
-          children: [
-         Text("username : ${user.username}"),
-        SizedBox(height: 10,),
-        Text("City: ${user.address.city.toString()}"),
-        SizedBox(height: 10,),
-        Text("City: ${user.address.street.toString()}"),
-        SizedBox(height: 10,),
-        // Text("City: ${user.address.city.toString()}"),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(data.companyName),
 
-          ],
-      
-        )
+              SizedBox(height: 20),
+              Text(data.city),
+            ],
+          ),
         ),
-
-        ),
-      );
+      ),
+    );
   }
 }
